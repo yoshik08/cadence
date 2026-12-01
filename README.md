@@ -1,15 +1,15 @@
 <p align="center"><img src="assets/icon-128.png" width="96" height="96" alt="Cadence icon"></p>
 
-# Cadence â€” Lightweight Spotify Client for Windows (Pure Rust)
+# Cadence — Lightweight Spotify Client for Windows (Pure Rust)
 
 [![Release](https://img.shields.io/github/v/release/yoshik08/cadence)](https://github.com/yoshik08/cadence/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D6.svg)](https://github.com/yoshik08/cadence/releases)
 [![Made with Rust](https://img.shields.io/badge/Made%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 
-**Cadence is a lightweight Spotify desktop client for Windows, written entirely in Rust.** No Electron, no Chromium, no webview â€” just a native Slint UI rendered with OpenGL, streaming through [librespot](https://github.com/librespot-org/librespot), and library browsing through the Spotify Web API (a small built-in client).
+**Cadence is a lightweight Spotify desktop client for Windows, written entirely in Rust.** No Electron, no Chromium, no webview — just a native Slint UI rendered with OpenGL, streaming through [librespot](https://github.com/librespot-org/librespot), and library browsing through the Spotify Web API (a small built-in client).
 
-It plays your Spotify library at 320 kbps with gapless playback and loudness normalisation, acts as a Spotify Connect device, and stays around **25 MB of RAM while playing** â€” roughly 10Ã— lighter than the official Spotify desktop app.
+It plays your Spotify library at 320 kbps with gapless playback and loudness normalisation, acts as a Spotify Connect device, and uses about **55–70 MB of RAM while playing** (as little as 25 MB in a small window), several times less than the official Spotify desktop app. See [Memory](#memory) for how that was measured.
 
 ## Download
 
@@ -19,7 +19,7 @@ Grab `cadence.exe` from the [latest release](https://github.com/yoshik08/cadence
 
 |  | Cadence | Official Spotify app |
 | --- | --- | --- |
-| RAM while playing | ~55â€“70 MB | ~300â€“500 MB |
+| RAM while playing | ~55–70 MB | ~300–500 MB |
 | Download size | ~22 MB | ~100 MB+ |
 | UI stack | Native Slint (OpenGL, vsync) | Electron / Chromium |
 | Startup | Under 1 s | Several seconds |
@@ -60,8 +60,8 @@ Grab `cadence.exe` from the [latest release](https://github.com/yoshik08/cadence
 ## Requirements
 
 - Windows 10 or 11
-- Rust stable (edition 2024, so a recent toolchain) â€” only if building from source
-- Visual Studio 2022 Build Tools with the "Desktop development with C++" workload â€” only if building from source
+- Rust stable (edition 2024, so a recent toolchain) — only if building from source
+- Visual Studio 2022 Build Tools with the "Desktop development with C++" workload — only if building from source
 - Spotify Premium (librespot only streams for Premium accounts, and the app owner needs it too, see Limits)
 
 No OpenSSL, cmake or NASM is needed: TLS is the Windows native stack (schannel).
@@ -116,7 +116,7 @@ target\release\cadence.exe
 
 Keep `Cargo.lock`. `cargo update` pulls a `vergen` release that breaks `librespot-core`'s build script; if that happens, restore it with `cargo update -p vergen --precise 9.0.6`.
 
-For development, `cargo build --features smoke` adds a PNG snapshot writer. Two environment variables help with testing, and neither signs in or touches the network:
+For development, `cargo build --features smoke` adds a PNG snapshot writer. These environment variables help with testing. `CADENCE_SMOKE`, `CADENCE_OFFLINE` and `CADENCE_DEMO` never sign in or touch the network:
 
 - `CADENCE_SMOKE=1` opens an inactive window, writes a snapshot to `CADENCE_SNAPSHOT` (default `smoke.png`) after about 1.5 s, and exits.
 - `CADENCE_OFFLINE=1` opens an inactive window and keeps running until closed, for measuring idle memory.
@@ -142,7 +142,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\measure.ps1 -Minutes
 
 It attaches to the running app. In Task Manager, read the "Memory (active private working set)" column, not "Working set".
 
-Playback, release build, 10 min with the library open and a playlist playing (9 tracks, 100% DPI, 1200Ã—780 window, measured with scripts\measure.ps1 on 2026-11-08): private working set min 17.4 MB, avg 25.2 MB, max 28.1 MB, final 23.3 MB; peak commit 31.5 MB; peak 21 threads. Flat over time, no growth across track changes.
+Playback, release build, 10 min with the library open and a playlist playing (9 tracks, 100% DPI, 1200×780 window, measured with scripts\measure.ps1 on 2026-11-08): private working set min 17.4 MB, avg 25.2 MB, max 28.1 MB, final 23.3 MB; peak commit 31.5 MB; peak 21 threads. Flat over time, no growth across track changes.
 
 ## Limits
 
