@@ -32,7 +32,9 @@ static GEN: AtomicU64 = AtomicU64::new(0);
 static RESTORE: Mutex<Option<Saved>> = Mutex::new(None);
 /// Last snapshot's queued uris (for saving).
 static QUEUED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// The playing track came from the user queue, not the context.
+/// Last snapshot's context, as `resume_source` gives it (for saving and the panel title).
+static CONTEXT: Mutex<String> = Mutex::new(String::new());
+/// The playing track is not in that context (queued, or autoplay after it ended).
 static FROM_QUEUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The panel is showing: only then are rows (and their metadata) loaded.
 static PANEL_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -144,11 +146,13 @@ pub fn refresh(ui: Weak<MainWindow>, rt: &tokio::runtime::Handle) {
             pn.clone()
         };
         *lock(&QUEUED) = queued.iter().map(|q| q.uri.clone()).collect();
-        FROM_QUEUE.store(snap.current.as_ref().is_some_and(|c| c.queued), Ordering::Relaxed);
+        let (context, alone) = resume_source(&snap);
+        *lock(&CONTEXT) = context;
+        FROM_QUEUE.store(alone, Ordering::Relaxed);
         // Player bar "Autoplaying similar songs": the current track's provider is autoplay.
         let autoplaying = snap.current.as_ref().is_some_and(|c| c.autoplay);
         let _ = ui.upgrade_in_event_loop(move |ui| ui.global::<crate::Playback>().set_autoplaying(autoplaying));
-        save_now(&p);
+        save_now();
         if !PANEL_OPEN.load(Ordering::Relaxed) {
             return;
         }
@@ -164,7 +168,7 @@ pub fn refresh(ui: Weak<MainWindow>, rt: &tokio::runtime::Handle) {
         for it in snap.prev.iter().rev().take(10) {
             recent.push((it.uri.clone(), meta(&p, &it.uri).await));
         }
-        let context = p.context();
+        let context = lock(&CONTEXT).clone();
         let context_name = context_name(&p, &context).await;
         let queued_count = queued.len() as i32;
         let more = snap.next.len().saturating_sub(SHOW_NEXT);
@@ -297,7 +301,7 @@ pub struct Saved {
     pub track: String,
     pub position_ms: u32,
     pub queued: Vec<String>,
-    /// The track was a queued item: resume it on its own (it may not be in the context).
+    /// The track was a queued or autoplay item: resume it on its own (it isn't in the context).
     pub from_queue: bool,
 }
 
@@ -327,6 +331,23 @@ fn path() -> std::path::PathBuf {
 
 /// Current track and position, set by the event loop.
 static NOW: Mutex<(String, u32)> = Mutex::new((String::new(), 0));
+/// Held while queue.json is written: saves come from several threads, and two at once would
+/// share the temp file (one could rename the other's half-written file into place).
+static SAVING: Mutex<()> = Mutex::new(());
+
+/// The context uri librespot gives track lists (`LoadRequest::from_tracks`, and lists another
+/// device started with uris).
+const TRACK_LIST_URI: &str = "spotify:web-api";
+
+/// What a restart resumes, from the Connect state (whoever started the playback: a page, a track
+/// list, the queue, or another device): the context to load again ("" for track lists, which
+/// can't be loaded by uri) and whether the playing track is outside that context (queued, or
+/// autoplay after the context ended), so it resumes on its own.
+fn resume_source(snap: &librespot_connect::QueueSnapshot) -> (String, bool) {
+    let context = if snap.context == TRACK_LIST_URI { String::new() } else { snap.context.clone() };
+    let alone = snap.current.as_ref().is_some_and(|c| c.queued || c.autoplay);
+    (context, alone)
+}
 
 pub fn set_now(track: &str, position_ms: u32) {
     *lock(&NOW) = (track.to_string(), position_ms);
@@ -336,20 +357,21 @@ pub fn set_now_position(position_ms: u32) {
     lock(&NOW).1 = position_ms;
 }
 
-fn save_now(p: &Player) {
+fn save_now() {
     let (track, position_ms) = lock(&NOW).clone();
     if track.is_empty() {
         return;
     }
-    let s = Saved { context: p.context(), track, position_ms, queued: lock(&QUEUED).clone(), from_queue: FROM_QUEUE.load(Ordering::Relaxed) };
+    let s = Saved { context: lock(&CONTEXT).clone(), track, position_ms, queued: lock(&QUEUED).clone(), from_queue: FROM_QUEUE.load(Ordering::Relaxed) };
+    let _saving = lock(&SAVING);
     let tmp = path().with_extension("json.tmp");
     let _ = std::fs::write(&tmp, s.to_json().to_string()).and_then(|_| std::fs::rename(&tmp, path()));
 }
 
 /// Called on pause, track change and exit.
 pub fn save() {
-    if let Some(p) = crate::PLAYER.get() {
-        save_now(p);
+    if crate::PLAYER.get().is_some() {
+        save_now();
     }
 }
 
@@ -392,6 +414,13 @@ pub fn resume() -> bool {
     true
 }
 
+/// A seek in the bar before the first Play: the saved session resumes from there.
+pub fn seek_restored(position_ms: u32) {
+    if let Some(s) = lock(&RESTORE).as_mut() {
+        s.position_ms = position_ms;
+    }
+}
+
 /// Any explicit play replaces the saved session.
 pub fn forget_restore() {
     lock(&RESTORE).take();
@@ -401,11 +430,42 @@ pub fn forget_restore() {
 mod tests {
     use super::*;
 
+    /// The restored track shows in the bar before anything is loaded; seeking it then must move
+    /// where the first Play resumes (it resumed at the old saved position).
+    #[test]
+    fn seek_before_first_play_moves_the_resume_point() {
+        let s = Saved { context: "spotify:album:x".into(), track: "spotify:track:y".into(), position_ms: 1234, queued: vec![], from_queue: false };
+        *lock(&RESTORE) = Some(s);
+        seek_restored(90_000);
+        assert_eq!(lock(&RESTORE).as_ref().map(|s| s.position_ms), Some(90_000));
+        forget_restore();
+        seek_restored(5);
+        assert!(lock(&RESTORE).is_none());
+    }
+
     #[test]
     fn saved_round_trip() {
         let s = Saved { context: "spotify:album:x".into(), track: "spotify:track:y".into(), position_ms: 1234, queued: vec!["spotify:track:z".into()], from_queue: true };
         assert_eq!(Saved::from_json(&s.to_json()), Some(s));
         assert_eq!(Saved::from_json(&json!({"track": ""})), None);
+    }
+
+    /// The saved context comes from the Connect state. It used to be the last context Cadence
+    /// itself loaded, which track lists (search results, sorted lists, local files) and Connect
+    /// transfers never updated: a restart then resumed the first track of an older context.
+    #[test]
+    fn resume_source_follows_the_connect_state() {
+        use librespot_connect::{QueueItem, QueueSnapshot};
+        let current = |queued, autoplay| Some(QueueItem { uri: "spotify:track:t".into(), uid: "u".into(), queued, autoplay });
+        let snap = |context: &str, current| QueueSnapshot { context: context.into(), current, ..Default::default() };
+        // A track list has no context to load again: the track resumes on its own.
+        assert_eq!(resume_source(&snap("spotify:web-api", current(false, false))), (String::new(), false));
+        // Started on another device and transferred here: that device's context.
+        assert_eq!(resume_source(&snap("spotify:playlist:p", current(false, false))), ("spotify:playlist:p".into(), false));
+        // Queued and autoplay tracks aren't in the context: on their own.
+        assert_eq!(resume_source(&snap("spotify:album:a", current(true, false))), ("spotify:album:a".into(), true));
+        assert_eq!(resume_source(&snap("spotify:album:a", current(false, true))), ("spotify:album:a".into(), true));
+        assert_eq!(resume_source(&snap("spotify:album:a", None)), ("spotify:album:a".into(), false));
     }
 
     #[test]

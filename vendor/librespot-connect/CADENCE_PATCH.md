@@ -7,6 +7,8 @@ queue changes from remote Connect clients):
   `queue_clear()`, `queue_snapshot()`; types `QueueItem`, `QueueSnapshot` in `lib.rs`.
 - `ConnectState::cadence_*` helpers at the end of `src/state/tracks.rs`, built on the crate's own
   `add_to_queue` / `next_tracks` handling, so other Connect clients see the same queue.
+- `QueueSnapshot::context`: the Connect state's context uri (`spotify:web-api` for track lists),
+  whoever started the playback, so a restart resumes what was actually playing.
 
 v1.5 part 4 adds autoplay fixes (details in docs/v1.5-part4-notes.md): track-list seeds,
 autoplay refills appended to the autoplay context, capped exponential backoff for failed

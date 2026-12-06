@@ -36,6 +36,16 @@ pub fn set(key: &str, value: Value) {
     save(s);
 }
 
+/// Raises a counter to `value` (never lowers it, whatever order concurrent calls land in).
+pub fn set_max(key: &str, value: u64) {
+    let mut s = store();
+    if s.get(key).and_then(Value::as_u64).is_some_and(|v| v >= value) {
+        return;
+    }
+    s.insert(key.to_string(), value.into());
+    save(s);
+}
+
 /// Deletes keys that are no longer used (no write when none are present).
 pub fn remove(keys: &[&str]) {
     let mut s = store();
@@ -48,9 +58,10 @@ pub fn remove(keys: &[&str]) {
     }
 }
 
+/// Holds the lock while writing: two writers would otherwise share the temp file, or rename an
+/// older copy over a newer one.
 fn save(s: MutexGuard<'static, Map<String, Value>>) {
     let text = Value::Object(s.clone()).to_string();
-    drop(s);
     let p = path();
     let tmp = p.with_extension("json.tmp");
     if std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &p)).is_err() {

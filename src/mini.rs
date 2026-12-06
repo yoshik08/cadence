@@ -25,7 +25,7 @@ fn create(ui: &MainWindow) -> Option<(MiniWindow, slint::Timer)> {
     mini.on_play_pause(crate::play_pause_cmd);
     mini.on_next(|| crate::with_player(|p| p.next()));
     mini.on_prev(|| crate::with_player(|p| p.prev()));
-    mini.on_seek(|ms| crate::with_player(|p| p.seek(ms.max(0) as u32)));
+    mini.on_seek(crate::seek_cmd);
     mini.on_set_volume(|v| {
         crate::with_player(|p| p.set_volume(v));
         if let Some(ui) = main_ui() {

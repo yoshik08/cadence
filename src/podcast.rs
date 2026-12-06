@@ -18,10 +18,17 @@ pub fn play_episode(uri: &str, duration_ms: u64) {
     crate::with_player(|p| p.load(uri, librespot_connect::PlayingTrack::Index(0), resume, true));
 }
 
-/// Track change: remember the episode (or none) and apply the speed.
-pub fn on_track(ui: &MainWindow, uri: &str, duration_ms: u32) {
+/// Track change, on the player event loop: remember the episode (or none) before the next
+/// position update is handled. The UI-thread `on_track` runs later, after the new track's first
+/// `Playing` event may already have been saved as progress of the episode before it.
+pub fn track_changed(uri: &str, duration_ms: u32) {
     let episode = uri.starts_with("spotify:episode:");
     *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = episode.then(|| (uri.to_string(), duration_ms));
+}
+
+/// Track change (UI thread): apply the speed.
+pub fn on_track(ui: &MainWindow, uri: &str) {
+    let episode = uri.starts_with("spotify:episode:");
     let pb = ui.global::<Playback>();
     pb.set_is_episode(episode);
     let speed = if episode { crate::prefs::get("podcast_speed").as_f64().unwrap_or(1.0) as f32 } else { 1.0 };
@@ -30,11 +37,16 @@ pub fn on_track(ui: &MainWindow, uri: &str, duration_ms: u32) {
 
 /// Position updates (pause, seek, periodic): saves progress, marks played near the end.
 pub fn on_position(position_ms: u32) {
-    let cur = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    if let Some((uri, dur)) = cur {
-        let played = dur > 0 && position_ms + 30_000 >= dur;
+    if let Some((uri, position_ms, dur, played)) = progress(position_ms) {
         std::thread::spawn(move || db::set_episode_progress(&uri, position_ms as i64, dur as i64, played));
     }
+}
+
+/// The progress row a position update writes: (episode, position, duration, played).
+fn progress(position_ms: u32) -> Option<(String, u32, u32, bool)> {
+    let (uri, dur) = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let played = dur > 0 && position_ms.saturating_add(30_000) >= dur;
+    Some((uri, position_ms, dur, played))
 }
 
 thread_local! {
@@ -74,5 +86,22 @@ pub fn set_speed(ui: &MainWindow, speed: f32) {
     crate::prefs::set("podcast_speed", serde_json::json!(speed));
     if ui.global::<Playback>().get_is_episode() {
         apply_speed(ui, speed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Skipping from an episode to a song: the song's first position update must not be saved as
+    /// the episode's progress (it reset the resume point and the played mark).
+    #[test]
+    fn position_after_a_track_change_belongs_to_the_new_track() {
+        let ep = "spotify:episode:e";
+        track_changed(ep, 3_600_000);
+        assert_eq!(progress(1_200_000), Some((ep.to_string(), 1_200_000, 3_600_000, false)));
+        assert_eq!(progress(3_590_000).map(|p| p.3), Some(true));
+        track_changed("spotify:track:t", 200_000);
+        assert_eq!(progress(0), None);
     }
 }

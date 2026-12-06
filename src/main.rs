@@ -186,7 +186,8 @@ fn on_device(ev: audio::DeviceEvent) {
                 PAUSED_BY_BT.store(true, Ordering::Relaxed);
                 menu::toast_text(&ui, "Paused: Bluetooth audio disconnected");
             }
-            audio::DeviceEvent::BluetoothBack if PAUSED_BY_BT.swap(false, Ordering::Relaxed) && prefs::bool_or("bt_resume", false) => {
+            // `play_pause` toggles: only when still paused, or it would pause the music.
+            audio::DeviceEvent::BluetoothBack if PAUSED_BY_BT.swap(false, Ordering::Relaxed) && !playing && prefs::bool_or("bt_resume", false) => {
                 with_player(|p| p.play_pause());
             }
             _ => {}
@@ -241,6 +242,15 @@ pub fn play_pause_cmd() {
         return;
     }
     with_player(|p| p.play_pause());
+}
+
+/// Seek from the bar or the mini player.
+pub fn seek_cmd(ms: i32) {
+    let ms = ms.max(0) as u32;
+    lyrics_view::on_seek(ms);
+    // Before the first Play nothing is loaded yet: the saved session resumes from here.
+    queue::seek_restored(ms);
+    with_player(|p| p.seek(ms));
 }
 
 /// UI thread: the saved session's track in the bar, paused at its position.
@@ -646,14 +656,14 @@ fn load_now_art(ui: &MainWindow, rt: tokio::runtime::Handle, seq: u64, url: Stri
 }
 
 /// After a track change on the UI thread: notifications, panel, podcasts, sleep timer.
-fn after_track(ui: &MainWindow, uri: &str, title: &str, artist: &str, duration_ms: u32, explicit: bool, art_url: Option<String>) {
+fn after_track(ui: &MainWindow, uri: &str, title: &str, artist: &str, explicit: bool, art_url: Option<String>) {
     if explicit && prefs::bool_or("explicit_filter", false) {
         logln!("explicit filter: skipping {uri}");
         menu::toast_text(ui, "Skipped an explicit track (Settings > Filter explicit content)");
         with_player(|p| p.next());
         return;
     }
-    podcast::on_track(ui, uri, duration_ms);
+    podcast::on_track(ui, uri);
     sleep::on_track(ui, uri);
     if prefs::bool_or("panel_on_play", false) && !ui.global::<Playback>().get_queue_open() {
         ui.global::<Playback>().set_side_open(true);
@@ -817,6 +827,8 @@ async fn stream(ui: &slint::Weak<MainWindow>, rt: tokio::runtime::Handle) -> Res
         match ev {
             Event::Track { uri, title: t, artist: a, album, art_url: u, duration_ms, explicit, artists } => {
                 current_uri = uri.clone();
+                // Before the next event: its position belongs to this track, not the last one.
+                podcast::track_changed(&uri, duration_ms);
                 // Local files show their tag title / artist (librespot only knows the file name).
                 let (t, a, album) = match (uri.starts_with("spotify:local:"), db::local_by_uri(&uri)) {
                     (true, Some(l)) => (l.title, l.artist, l.album),
@@ -833,11 +845,16 @@ async fn stream(ui: &slint::Weak<MainWindow>, rt: tokio::runtime::Handle) -> Res
                 let _ = ui.upgrade_in_event_loop(move |ui| {
                     apply_track(&ui, rt, seq, uri.clone(), t.clone(), a.clone(), album.clone(), u.clone(), duration_ms);
                     set_links(&ui, seq, &uri, artists, None);
-                    after_track(&ui, &uri, &t, &a, duration_ms, explicit, u);
+                    after_track(&ui, &uri, &t, &a, explicit, u);
                 });
             }
             Event::Playing { position_ms } | Event::Paused { position_ms } => {
                 let now_playing = matches!(ev, Event::Playing { .. });
+                if now_playing {
+                    // Resumed some other way (a list, another Connect device): the headphones
+                    // coming back must not resume it again later after a manual pause.
+                    PAUSED_BY_BT.store(false, Ordering::Relaxed);
+                }
                 queue::set_now(&current_uri, position_ms);
                 if !now_playing {
                     queue::save();
@@ -1255,11 +1272,7 @@ fn main() -> Result<(), slint::PlatformError> {
     pb.on_play_pause(play_pause_cmd);
     pb.on_next(|| with_player(|p| p.next()));
     pb.on_prev(|| with_player(|p| p.prev()));
-    pb.on_seek(|ms| {
-        let ms = ms.max(0) as u32;
-        lyrics_view::on_seek(ms);
-        with_player(|p| p.seek(ms));
-    });
+    pb.on_seek(seek_cmd);
     pb.on_set_volume(|v| with_player(|p| p.set_volume(v)));
     let weak = ui.as_weak();
     pb.on_toggle_shuffle(move || {
@@ -1317,6 +1330,7 @@ fn main() -> Result<(), slint::PlatformError> {
     pb.on_seek_line(|i| {
         if let Some(ms) = lyrics_view::line_start(i.max(0) as usize) {
             lyrics_view::on_seek(ms);
+            queue::seek_restored(ms);
             with_player(|p| p.seek(ms));
         }
     });
@@ -1498,6 +1512,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some(p) = PLAYER.get() {
         rt.block_on(p.shutdown());
     }
+    auth::finish_sign_out();
 
     if SMOKE_FAILED.load(Ordering::Relaxed) {
         std::process::exit(1);

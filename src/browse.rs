@@ -1453,7 +1453,11 @@ fn load_more_search(g: u64) {
             finish(&b);
             let j = match res {
                 Ok(j) => j,
-                Err(e) => return show_error(&b, &e.to_string()),
+                Err(e) => {
+                    // A later page can be asked for again (the click hid the button).
+                    b.set_list_more(offset > 0 && data(|d| d.more.is_some()));
+                    return show_error(&b, &e.to_string());
+                }
             };
             let block = &j[format!("{kind}s")];
             let items = arr(&block["items"]);
@@ -2980,7 +2984,18 @@ pub fn init(ui: &MainWindow) {
             sort_by(&ui, &k);
         }
     });
-    b.on_load_more(|| load_more(PAGE.load(Relaxed), false));
+    let w = ui.as_weak();
+    b.on_load_more(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let b = ui.global::<Browse>();
+        // One page at a time: the offset moves on only when the page arrives, so a second click
+        // before that fetched the same page again and appended its rows twice.
+        if !b.get_list_more() {
+            return;
+        }
+        b.set_list_more(false);
+        load_more(PAGE.load(Relaxed), false);
+    });
     let w = ui.as_weak();
     b.on_open_owner(move || {
         if let Some(ui) = w.upgrade() {

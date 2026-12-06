@@ -58,8 +58,6 @@ pub struct Player {
     shuffle: Arc<AtomicBool>,
     repeat: Arc<AtomicU8>,
     volume: Arc<AtomicU16>,
-    /// The context the current playback was started from (a track uri for a single track).
-    context: Mutex<String>,
     closing: Arc<AtomicBool>,
     spirc_task: Mutex<Option<JoinHandle<()>>>,
     _event_task: JoinHandle<()>,
@@ -174,7 +172,6 @@ impl Player {
             shuffle,
             repeat,
             volume,
-            context: Mutex::new(String::new()),
             closing,
             spirc_task: Mutex::new(Some(spirc_task)),
             _event_task: event_task,
@@ -200,15 +197,8 @@ impl Player {
         self.load(context_uri, PlayingTrack::Index(start as u32), 0, true);
     }
 
-    pub fn context(&self) -> String {
-        self.context.lock().map(|c| c.clone()).unwrap_or_default()
-    }
-
     /// Loads a context at a track and position (session restore passes `start_playing: false`).
     pub fn load(&self, context_uri: &str, track: PlayingTrack, seek_ms: u32, start_playing: bool) {
-        if let Ok(mut c) = self.context.lock() {
-            *c = context_uri.to_string();
-        }
         let repeat = self.repeat.load(Ordering::Relaxed);
         let options = LoadRequestOptions {
             start_playing,

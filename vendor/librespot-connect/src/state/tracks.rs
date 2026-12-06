@@ -450,6 +450,7 @@ impl<'ct> ConnectState {
         };
         let real = |t: &&ProvidedTrack| !t.uid.starts_with(IDENTIFIER_DELIMITER) && !t.uri.is_empty();
         crate::QueueSnapshot {
+            context: self.context_uri().clone(),
             current: self.player().track.as_ref().map(item),
             next: self.next_tracks().iter().filter(real).map(item).collect(),
             prev: self.prev_tracks().iter().filter(real).map(item).collect(),

@@ -49,6 +49,9 @@ pub(crate) fn autoplay_log(msg: &str) {
 /// Cadence patch: the Connect play queue as this device sees it.
 #[derive(Clone, Debug, Default)]
 pub struct QueueSnapshot {
+    /// The context uri the playback comes from, whoever started it (`spotify:web-api` for
+    /// track lists).
+    pub context: String,
     /// The playing track.
     pub current: Option<QueueItem>,
     /// Upcoming: user queue first, then context.

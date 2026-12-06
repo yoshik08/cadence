@@ -12,7 +12,32 @@ const FADE: Duration = Duration::from_secs(15);
 enum Mode {
     Off,
     At(Instant),
-    EndOfTrack { uri: String },
+    /// `ending`: the last tick saw that track playing within `NATURAL_END` of its end.
+    EndOfTrack { uri: String, ending: bool },
+}
+
+/// A track change this close to the end is the track ending, not a skip: the next track can
+/// start before the clock gets within the last 300 ms (the end of the audio and the listed
+/// duration differ by a few hundred ms).
+const NATURAL_END: Duration = Duration::from_secs(2);
+
+/// What a track change does to the timer.
+#[derive(Debug, PartialEq)]
+enum Change {
+    Keep,
+    /// The "end of this track" track ended: pause now.
+    Finish,
+    /// Skipped away from it.
+    Cancel,
+}
+
+fn change(mode: &Mode, uri: &str) -> Change {
+    match mode {
+        Mode::EndOfTrack { uri: u, .. } if u == uri => Change::Keep,
+        Mode::EndOfTrack { ending: true, .. } => Change::Finish,
+        Mode::EndOfTrack { .. } => Change::Cancel,
+        Mode::Off | Mode::At(_) => Change::Keep,
+    }
 }
 
 struct State {
@@ -39,7 +64,7 @@ pub fn choose(ui: &MainWindow, what: &str) {
             if uri.is_empty() {
                 return crate::menu::toast_text(ui, "Nothing is playing.");
             }
-            set(ui, Mode::EndOfTrack { uri });
+            set(ui, Mode::EndOfTrack { uri, ending: false });
         }
         "custom" => {
             crate::dialogs::confirm(ui, "Sleep timer", "", "Start", false, |ui| {
@@ -111,7 +136,8 @@ fn left(ui: &MainWindow) -> Option<Duration> {
         Mode::At(t) => Some(t.saturating_duration_since(Instant::now())),
         Mode::EndOfTrack { .. } => {
             let pb = ui.global::<Playback>();
-            Some(Duration::from_millis((pb.get_duration_ms() - pb.get_position_ms()).max(0) as u64))
+            let pos = crate::lyrics_view::position().map_or(pb.get_position_ms() as i64, i64::from);
+            Some(Duration::from_millis((pb.get_duration_ms() as i64 - pos).max(0) as u64))
         }
     })
 }
@@ -124,8 +150,17 @@ fn tick(ui: &MainWindow) {
     let pb = ui.global::<Playback>();
     let eot = S.with(|s| matches!(s.borrow().mode, Mode::EndOfTrack { .. }));
     pb.set_sleep_label(if eot { "end of track".into() } else { label(left).into() });
+    let playing = pb.get_playing();
+    let current = ui.global::<crate::Browse>().get_current_uri();
+    S.with(|s| {
+        if let Mode::EndOfTrack { uri, ending } = &mut s.borrow_mut().mode
+            && current.as_str() == uri.as_str()
+        {
+            *ending = playing && left <= NATURAL_END;
+        }
+    });
     // Only fade while actually playing (a manual pause keeps the timer and the volume).
-    if !pb.get_playing() {
+    if !playing {
         return;
     }
     if left <= FADE {
@@ -134,30 +169,55 @@ fn tick(ui: &MainWindow) {
         crate::with_player(|p| p.set_volume(v));
     }
     if left <= Duration::from_millis(300) {
-        crate::with_player(|p| p.pause());
-        crate::logln!("sleep: timer ended, paused");
-        let w = ui.as_weak();
-        // Restore the volume once the pause has landed.
-        slint::Timer::single_shot(Duration::from_millis(800), move || {
-            if let Some(ui) = w.upgrade() {
-                cancel(&ui);
-                crate::menu::toast_text(&ui, "Sleep timer ended");
-            }
-        });
-        S.with(|s| {
-            let mut s = s.borrow_mut();
-            s.mode = Mode::Off;
-            s.timer.stop();
-        });
+        finish(ui);
     }
 }
 
-/// Track changed: a skip away from the "end of this track" track cancels the timer (natural
-/// end lands at 0 left, which already paused).
+/// The timer ran out: pause, then restore the volume once the pause has landed.
+fn finish(ui: &MainWindow) {
+    crate::with_player(|p| p.pause());
+    crate::logln!("sleep: timer ended, paused");
+    let w = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(800), move || {
+        if let Some(ui) = w.upgrade() {
+            cancel(&ui);
+            crate::menu::toast_text(&ui, "Sleep timer ended");
+        }
+    });
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        s.mode = Mode::Off;
+        s.timer.stop();
+    });
+}
+
+/// Track changed: the "end of this track" track ending pauses; a skip away from it cancels
+/// the timer.
 pub fn on_track(ui: &MainWindow, uri: &str) {
-    let cancel_it = S.with(|s| matches!(&s.borrow().mode, Mode::EndOfTrack { uri: u } if u != uri));
-    if cancel_it {
-        cancel(ui);
-        crate::menu::toast_text(ui, "Sleep timer cancelled (track skipped)");
+    match S.with(|s| change(&s.borrow().mode, uri)) {
+        Change::Keep => {}
+        Change::Finish => finish(ui),
+        Change::Cancel => {
+            cancel(ui);
+            crate::menu::toast_text(ui, "Sleep timer cancelled (track skipped)");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The next track often starts before a tick sees the last 300 ms (the bar's position moved
+    /// in 500 ms steps, and the audio can end before the listed duration): that track change used
+    /// to cancel the timer as a skip, and the music kept playing.
+    #[test]
+    fn track_ending_pauses_and_skip_cancels() {
+        let eot = |ending| Mode::EndOfTrack { uri: "spotify:track:a".into(), ending };
+        assert_eq!(change(&eot(true), "spotify:track:b"), Change::Finish);
+        assert_eq!(change(&eot(false), "spotify:track:b"), Change::Cancel);
+        assert_eq!(change(&eot(true), "spotify:track:a"), Change::Keep);
+        assert_eq!(change(&Mode::Off, "spotify:track:b"), Change::Keep);
+        assert_eq!(change(&Mode::At(Instant::now()), "spotify:track:b"), Change::Keep);
     }
 }

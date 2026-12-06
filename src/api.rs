@@ -37,10 +37,14 @@ pub fn not_signed_in() -> ApiError {
 
 /// Bumped after every library or playlist edit; part of the cache key of `me/*` and
 /// `playlists/*` responses, so an edited list is fetched fresh instead of served stale.
-static LIBRARY_EPOCH: AtomicU64 = AtomicU64::new(0);
+/// Saved, so the responses cached before an edit stay unused after a restart too (they are
+/// reused for up to 12 h otherwise).
+static LIBRARY_EPOCH: LazyLock<AtomicU64> = LazyLock::new(|| AtomicU64::new(crate::prefs::u64_or(EPOCH_KEY, 0)));
+const EPOCH_KEY: &str = "library_epoch";
 
 pub fn library_changed() {
-    LIBRARY_EPOCH.fetch_add(1, Relaxed);
+    let epoch = LIBRARY_EPOCH.fetch_add(1, Relaxed) + 1;
+    crate::prefs::set_max(EPOCH_KEY, epoch);
 }
 
 fn max_age(path: &str) -> Duration {

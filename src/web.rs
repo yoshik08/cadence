@@ -327,9 +327,7 @@ impl Web {
     }
 
     fn save(&self, t: &Token) {
-        let tmp = self.path.with_extension("json.tmp");
-        let r = std::fs::write(&tmp, t.to_json()).and_then(|_| std::fs::rename(&tmp, &self.path));
-        if let Err(e) = r {
+        if let Err(e) = crate::auth::write_token_file(&self.path, &t.to_json()) {
             logln!("auth: cannot write token file: {e}");
         }
     }
@@ -572,6 +570,25 @@ mod tests {
         assert_eq!(Token::from_json(t.to_json().as_bytes()), Some(t));
         let old = br#"{"access_token":"x","expires_in":3600,"expires_at":"2026-11-10T17:26:27Z","refresh_token":null,"scope":"a"}"#;
         assert_eq!(Token::from_json(old), None);
+    }
+
+    /// Sign out deletes the token, then quits while the runtime still runs for up to 2 s: a
+    /// refresh or browser sign-in finishing in that window must not write the token back (the
+    /// next start would still be signed in).
+    #[test]
+    fn token_written_after_sign_out_is_dropped() {
+        let d = std::env::temp_dir().join(format!("cadence-test-web-signout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let web = Web::new("0123456789abcdef0123456789abcdef", d.join("web_token.json"));
+        web.save(&tok(Some("r")));
+        assert!(web.path.exists());
+        crate::auth::sign_out(&d);
+        assert!(!web.path.exists());
+        web.save(&tok(Some("r2")));
+        assert!(!web.path.exists(), "token written back after sign out");
+        assert!(!d.join("web_token.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

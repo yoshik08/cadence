@@ -135,12 +135,46 @@ pub fn token_files(dir: &std::path::Path) -> [PathBuf; 2] {
     [dir.join("web_token.json"), dir.join("librespot").join("credentials.json")]
 }
 
+/// Folders signed out of during this run. Sign out quits, but the runtime keeps running for up
+/// to 2 s while the player shuts down: a token refresh or sign-in finishing then must not write
+/// its token back.
+static SIGNED_OUT: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
 /// Sign out: deletes only the token files.
 pub fn sign_out(dir: &std::path::Path) {
+    let mut out = SIGNED_OUT.lock().unwrap_or_else(|e| e.into_inner());
+    if !out.iter().any(|d| d == dir) {
+        out.push(dir.to_path_buf());
+    }
     for f in token_files(dir) {
         let _ = std::fs::remove_file(f);
     }
     crate::logln!("auth: signed out (token files removed, Client ID kept)");
+}
+
+/// At exit, once nothing runs any more: deletes the token files again in folders signed out of
+/// (librespot writes credentials.json itself when its session connects).
+pub fn finish_sign_out() {
+    let out = SIGNED_OUT.lock().unwrap_or_else(|e| e.into_inner());
+    for dir in out.iter() {
+        for f in token_files(dir) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
+/// Writes a token file atomically (temp file in the same folder, then rename), unless its
+/// folder was signed out of: then nothing is written.
+pub fn write_token_file(path: &std::path::Path, data: &str) -> std::io::Result<()> {
+    let out = SIGNED_OUT.lock().unwrap_or_else(|e| e.into_inner());
+    if path.parent().is_some_and(|p| out.iter().any(|d| d == p)) {
+        crate::logln!("auth: signed out, token not saved");
+        return Ok(());
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, path)).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
 }
 
 #[cfg(test)]

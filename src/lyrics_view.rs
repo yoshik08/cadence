@@ -1186,6 +1186,11 @@ pub fn on_position(position_ms: u32, playing: bool) {
     tick();
 }
 
+/// The playback clock now (the bar's position is only refreshed every 200-500 ms).
+pub fn position() -> Option<u32> {
+    with(|s| s.now())
+}
+
 /// The user seeked: move the clock now instead of waiting for librespot's event.
 pub fn on_seek(position_ms: u32) {
     with(|s| {
