@@ -234,6 +234,7 @@ fn action(ui: &MainWindow, a: &str) {
             });
         }
         "log-open" => crate::winint::shell_open(&crate::cache::dir("..").display().to_string()),
+        "update-check" => crate::updates_ui::check_now(ui),
         "update-now" => crate::updates_ui::start(ui, true),
         "update-later" => crate::updates_ui::start(ui, false),
         "update-page" => crate::updates_ui::open_page(),

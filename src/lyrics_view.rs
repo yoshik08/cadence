@@ -975,7 +975,7 @@ pub fn init(ui: &MainWindow) {
     pb.set_k_words(ModelRc::from(karaoke.slots.clone()));
     pb.set_k_motion(ModelRc::from(karaoke.motion.clone()));
     pb.set_k_style(settings.k_style.as_str().into());
-    pb.set_karaoke_allowed(cfg!(feature = "karaoke"));
+    pb.set_karaoke_allowed(true);
     apply_colors(&pb, &settings, &mut karaoke);
     STATE.with(|s| {
         *s.borrow_mut() = Some(State {
@@ -1045,7 +1045,7 @@ fn set_karaoke(on: bool) {
     with(|s| {
         if let Some(ui) = s.ui.upgrade() {
             let pb = ui.global::<Playback>();
-            let on = on && cfg!(feature = "karaoke") && pb.get_karaoke_available();
+            let on = on && pb.get_karaoke_available();
             pb.set_karaoke(on);
             s.snap = true;
             if !on {
@@ -1141,11 +1141,11 @@ pub fn set_lyrics(lyrics: Option<Lyrics>) {
         s.active = -1;
         pb.set_lyr_active(-1);
         apply_layout(&ui, s, true);
-        // Without Apple word lyrics, karaoke can still use word-timed lyrics from the pipeline.
+        // Karaoke runs on the pipeline's word-timed lyrics (NetEase, KuGou) unless Apple's arrive.
         if s.karaoke_words.is_none() {
             let words = s.lyrics.clone().filter(|l| l.synced && l.word_sync);
             s.karaoke.set_words(words.as_deref());
-            pb.set_karaoke_available(cfg!(feature = "karaoke") && words.is_some());
+            pb.set_karaoke_available(words.is_some());
         }
         s.snap = true;
     });

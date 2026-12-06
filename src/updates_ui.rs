@@ -28,10 +28,33 @@ pub fn check_once(ui: slint::Weak<MainWindow>) {
             let _ = ui.upgrade_in_event_loop(move |ui| ui.global::<Settings>().set_update_status(format!("The last update didn't install: {e} You're still on this version.").into()));
         }
         tokio::time::sleep(Duration::from_secs(8)).await;
+        run_check(ui, false).await;
+    });
+}
+
+/// Settings > Updates > "Check for updates": the same check, on demand, with a visible result.
+pub fn check_now(ui: &MainWindow) {
+    let st = ui.global::<Settings>();
+    if st.get_update_busy() {
+        return;
+    }
+    st.set_update_busy(true);
+    st.set_update_status("Checking for updates…".into());
+    let w = ui.as_weak();
+    crate::runtime().spawn(async move {
+        run_check(w.clone(), true).await;
+        let _ = w.upgrade_in_event_loop(|ui| ui.global::<Settings>().set_update_busy(false));
+    });
+}
+
+async fn run_check(ui: slint::Weak<MainWindow>, manual: bool) {
+    {
         let Some(rel) = update::check(crate::http::client(), &update::api_url(), update::current()).await else {
-            let _ = ui.upgrade_in_event_loop(|ui| {
+            let _ = ui.upgrade_in_event_loop(move |ui| {
                 let st = ui.global::<Settings>();
-                if !st.get_update_available() && st.get_update_status().starts_with("Checking") {
+                if manual {
+                    st.set_update_status("You're up to date, or GitHub couldn't be reached.".into());
+                } else if !st.get_update_available() && st.get_update_status().starts_with("Checking") {
                     st.set_update_status("You're up to date.".into());
                 }
             });
@@ -56,7 +79,7 @@ pub fn check_once(ui: slint::Weak<MainWindow>) {
             }
             .into());
         });
-    });
+    }
 }
 
 pub fn open_page() {

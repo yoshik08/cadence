@@ -172,7 +172,7 @@ Keep `Cargo.lock`. `cargo update` pulls a `vergen` release that breaks `librespo
 
 Two librespot crates are vendored with small, marked patches (`vendor/*/CADENCE_PATCH.md`): queue editing for the local client, and local files at any sample rate in more formats.
 
-Karaoke mode (Apple Music syllable timings) is a personal-build feature: `cargo build --release --features karaoke` with an Apple Music media-user-token (see `src/apple.rs`). Release builds leave it out.
+Karaoke mode is in every build: the **Karaoke** button on the lyrics page (or **K**) switches to the stage view for any song with word-timed lyrics. A personal build can add Apple Music syllable timings: `cargo build --release --features karaoke` with an Apple Music media-user-token (see `src/apple.rs`).
 
 ### Development switches
 

@@ -7,6 +7,8 @@
 - **No lyrics, centred player.** When a song has no lyrics, the cover, controls and progress move to the middle of the lyrics page.
 - **Tidier sidebar header.** The Cadence logo and name sit on the left, back / forward on the right.
 - **Smooth play button.** The play / pause disc is no longer jagged with Hardware acceleration off.
+- **Karaoke button in every build.** The Karaoke button (or **K**) on the lyrics page switches to the stage view for any song with word-timed lyrics. It used to exist only in personal builds.
+- **Check for updates.** Settings > Updates has a Check for updates button, so you no longer wait for the next launch to see whether there is a new version.
 - **Timing buttons removed.** The -0.1s / +0.1s lyrics offset buttons are gone. Offsets you saved before still apply.
 
 # Cadence 1.6

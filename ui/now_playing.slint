@@ -131,7 +131,7 @@ export global Playback {
     in property <bool> lyr-none;
     // The lyrics clock: position-ms, refreshed when the next letter or line is due.
     in property <int> lyric-ms;
-    // Karaoke exists only in builds with the `karaoke` feature (`karaoke-allowed`).
+    // Karaoke is available in every build; it is enabled once the song has word-timed lyrics.
     in property <bool> karaoke-allowed;
     in property <bool> karaoke-available;
     in property <bool> karaoke;

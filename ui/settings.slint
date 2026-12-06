@@ -325,6 +325,11 @@ export component SettingsPage inherits PageFade {
                 Row {
                     label: "Cadence " + Settings.version;
                     hint: Settings.update-status;
+                    if !Settings.update-available : Button {
+                        y: (parent.height - self.height) / 2; size: Tokens.control-sm;
+                        text: "Check for updates"; enabled: !Settings.update-busy;
+                        clicked => { Settings.action("update-check"); }
+                    }
                     if Settings.update-available && Settings.update-installable : Button {
                         y: (parent.height - self.height) / 2; size: Tokens.control-sm; kind: "primary";
                         text: "Update now"; enabled: !Settings.update-busy;
