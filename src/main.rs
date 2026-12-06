@@ -801,15 +801,16 @@ async fn stream(ui: &slint::Weak<MainWindow>, rt: tokio::runtime::Handle) -> Res
     let creds = creds?;
     let (player, mut events) = match Player::start(creds, cache).await {
         Ok(started) => started,
-        Err(e) if cached => {
+        // Only when Spotify refused them: without a network they are still good.
+        Err(e) if cached && e.refused => {
             // Stale cached credentials: drop them and sign in again once.
-            eprintln!("player: start failed with cached credentials ({e}), signing in again");
+            eprintln!("player: start failed with cached credentials ({}), signing in again", e.message);
             let _ = std::fs::remove_file(auth::data_dir().join("librespot").join("credentials.json"));
             let cache = auth::librespot_cache();
             let creds = auth::streaming_credentials(&cache).await?;
             Player::start(creds, cache).await?
         }
-        Err(e) => return Err(e),
+        Err(e) => return Err(e.message),
     };
     eprintln!("player: started");
     let _ = PLAYER.set(Arc::new(player));

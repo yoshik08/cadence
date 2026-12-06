@@ -2,6 +2,7 @@
 //! cover upload, and the duplicate finder. One dialog at a time; its OK action is kept here.
 
 use crate::api::{self, TrackData};
+use crate::web::ApiError;
 use crate::db;
 use crate::{Browse, Dialog, MainWindow};
 use reqwest::Method;
@@ -303,7 +304,11 @@ pub fn duplicates(ui: &MainWindow) {
                 let _ = w.upgrade_in_event_loop(move |ui| {
                     match r {
                         Ok(n) => crate::menu::toast_text(&ui, &format!("Removed {n} duplicate copies")),
-                        Err(e) => crate::menu::toast_text(&ui, &format!("Couldn't remove all duplicates: {}", crate::menu::why(&e))),
+                        Err((e, None)) => crate::menu::toast_text(&ui, &format!("Couldn't remove all duplicates: {}", crate::menu::why(&e))),
+                        Err((e, Some(title))) => crate::menu::toast_text(
+                            &ui,
+                            &format!("Couldn't remove all duplicates: {} \u{201c}{title}\u{201d} was taken out; add it back.", crate::menu::why(&e)),
+                        ),
                     }
                     crate::browse::reload();
                 });
@@ -353,15 +358,42 @@ pub fn removal_plan(dupes: &[Dupe]) -> Vec<(String, usize)> {
     plan
 }
 
-async fn remove_duplicates(playlist: &str, dupes: &[Dupe]) -> Result<usize, crate::web::ApiError> {
+/// Err: the error, and the title of a song whose copies were all deleted but couldn't be put
+/// back.
+async fn remove_duplicates(playlist: &str, dupes: &[Dupe]) -> Result<usize, (ApiError, Option<String>)> {
     let id = api::id_of(playlist).to_string();
+    let path = format!("playlists/{id}/items");
     let mut removed = 0;
     for (uri, pos) in removal_plan(dupes) {
-        api::call(Method::DELETE, &format!("playlists/{id}/items"), &[], Some(&json!({ "items": [{ "uri": uri }] }))).await?;
-        api::call(Method::POST, &format!("playlists/{id}/items"), &[], Some(&json!({ "uris": [uri], "position": pos }))).await?;
+        api::call(Method::DELETE, &path, &[], Some(&json!({ "items": [{ "uri": uri }] }))).await.map_err(|e| (e, None))?;
+        let body = json!({ "uris": [uri], "position": pos });
+        if let Err(e) = put_back(|| api::call(Method::POST, &path, &[], Some(&body))).await {
+            crate::logln!("dupes: {uri} was deleted but couldn't be put back: {e}");
+            return Err((e, dupes.iter().find(|d| d.uri == uri).map(|d| d.title.clone())));
+        }
         removed += dupes.iter().find(|d| d.uri == uri).map_or(0, |d| d.positions.len() - 1);
     }
     Ok(removed)
+}
+
+/// Puts one copy back after the DELETE took every copy. `Web::call` never repeats a POST (it
+/// could add twice), but here a second copy beats none: network and server errors are retried.
+async fn put_back<F, Fut>(mut post: F) -> Result<(), ApiError>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<serde_json::Value, ApiError>>,
+{
+    let mut attempt = 0;
+    loop {
+        match post().await {
+            Ok(_) => return Ok(()),
+            Err(e) if attempt < crate::http::RETRIES && (matches!(e, ApiError::Network(_)) || e.code().is_some_and(|c| c >= 500)) => {
+                tokio::time::sleep(crate::http::backoff(attempt)).await;
+                attempt += 1;
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -370,6 +402,34 @@ mod tests {
 
     fn t(uri: &str) -> TrackData {
         TrackData { uri: uri.into(), title: uri.into(), ..Default::default() }
+    }
+
+    /// The DELETE before the re-add takes every copy of the song: a dropped connection on the
+    /// re-add (a POST, which `Web::call` never repeats) used to lose the song from the playlist.
+    #[test]
+    fn put_back_retries_transient_failures_only() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let calls = std::cell::Cell::new(0);
+        let r = rt.block_on(put_back(|| {
+            calls.set(calls.get() + 1);
+            let n = calls.get();
+            async move {
+                match n {
+                    1 => Err(ApiError::Network("reset".into())),
+                    2 => Err(ApiError::Status { code: 502, reason: String::new() }),
+                    _ => Ok(serde_json::Value::Null),
+                }
+            }
+        }));
+        assert!(r.is_ok());
+        assert_eq!(calls.get(), 3);
+        calls.set(0);
+        let r = rt.block_on(put_back(|| {
+            calls.set(calls.get() + 1);
+            async { Err(ApiError::Status { code: 403, reason: String::new() }) }
+        }));
+        assert_eq!(r.err().and_then(|e| e.code()), Some(403));
+        assert_eq!(calls.get(), 1, "a refusal is not retried");
     }
 
     #[test]

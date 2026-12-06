@@ -68,11 +68,45 @@ const _: fn() = || {
     send_sync::<Player>();
 };
 
+/// Why the player didn't start.
+#[derive(Debug)]
+pub struct StartError {
+    pub message: String,
+    /// Spotify refused the sign-in (signing in again can help). Otherwise there was no network or
+    /// a local failure, and the stored sign-in is still good.
+    pub refused: bool,
+}
+
+impl From<&str> for StartError {
+    fn from(message: &str) -> Self {
+        StartError { message: message.into(), refused: false }
+    }
+}
+
+impl From<String> for StartError {
+    fn from(message: String) -> Self {
+        StartError { message, refused: false }
+    }
+}
+
+impl From<StartError> for String {
+    fn from(e: StartError) -> String {
+        e.message
+    }
+}
+
+/// Spotify refused the credentials (login rejected, or HTTP 401 / 403), as opposed to being
+/// unreachable.
+fn refused(e: &librespot_core::Error) -> bool {
+    use librespot_core::error::ErrorKind;
+    matches!(e.kind, ErrorKind::PermissionDenied | ErrorKind::Unauthenticated)
+}
+
 impl Player {
     pub async fn start(
         creds: Credentials,
         cache: Cache,
-    ) -> Result<(Player, Receiver<Event>), String> {
+    ) -> Result<(Player, Receiver<Event>), StartError> {
         let initial_volume = cache.volume().unwrap_or(u16::MAX / 2);
         // Autoplay request / result / failure lines from the vendored Spirc go to cadence.log.
         librespot_connect::set_autoplay_log(crate::log::line);
@@ -134,7 +168,7 @@ impl Player {
         let (spirc, spirc_future) =
             Spirc::new(connect_config, session.clone(), creds, player, mixer.clone())
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| StartError { message: e.to_string(), refused: refused(&e) })?;
 
         let (tx, rx) = mpsc::channel(EVENT_QUEUE);
         emit(&tx, Event::Volume(initial_volume as f32 / u16::MAX as f32));
@@ -1633,4 +1667,21 @@ fn device_id() -> String {
     }
     id.truncate(40);
     id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use librespot_core::Error;
+
+    /// A start without a network deleted the stored streaming sign-in and asked for a new
+    /// browser sign-in; only a refusal from Spotify should.
+    #[test]
+    fn only_a_refused_sign_in_discards_the_stored_credentials() {
+        assert!(refused(&Error::permission_denied("Login failed with reason: Bad credentials")));
+        assert!(refused(&Error::unauthenticated("401")));
+        assert!(!refused(&Error::unavailable("Network is unreachable")));
+        assert!(!refused(&Error::deadline_exceeded("timed out")));
+        assert!(!refused(&Error::unknown("dns error")));
+    }
 }

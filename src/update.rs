@@ -260,15 +260,29 @@ pub fn old_path(exe: &Path) -> PathBuf {
     exe.with_extension("exe.old")
 }
 
-/// Replaces `exe` with `new`: `exe` -> `exe.old`, copy `new` -> `exe`. On failure the old exe is
-/// put back, so the current version keeps working.
+/// The new version's copy next to the exe, before it is renamed into place.
+fn next_path(exe: &Path) -> PathBuf {
+    exe.with_extension("exe.new")
+}
+
+/// Replaces `exe` with `new`: copy `new` -> `exe.new`, `exe` -> `exe.old`, `exe.new` -> `exe`.
+/// On failure the old exe is put back, so the current version keeps working. The copy goes next
+/// to the exe first: copied straight to `exe`, an interrupted copy left a truncated program that
+/// can't start, so the marker check in it could never recover.
 pub fn swap(exe: &Path, new: &Path) -> Result<(), String> {
-    let old = old_path(exe);
+    let (old, next) = (old_path(exe), next_path(exe));
+    if let Err(e) = std::fs::copy(new, &next) {
+        let _ = std::fs::remove_file(&next);
+        return Err(format!("Couldn't put the new version in place ({e})."));
+    }
     let _ = std::fs::remove_file(&old);
-    std::fs::rename(exe, &old).map_err(|e| format!("Couldn't move the current version aside ({e})."))?;
-    if let Err(e) = std::fs::copy(new, exe) {
-        let _ = std::fs::remove_file(exe);
+    if let Err(e) = std::fs::rename(exe, &old) {
+        let _ = std::fs::remove_file(&next);
+        return Err(format!("Couldn't move the current version aside ({e})."));
+    }
+    if let Err(e) = std::fs::rename(&next, exe) {
         let _ = std::fs::rename(&old, exe);
+        let _ = std::fs::remove_file(&next);
         return Err(format!("Couldn't put the new version in place ({e})."));
     }
     Ok(())
@@ -313,6 +327,8 @@ pub enum Start {
 
 /// At launch, before the window: finishes or applies updates.
 pub fn on_start(exe: &Path, dir: &Path) -> Start {
+    // Left by a swap that was cut off during the copy.
+    let _ = std::fs::remove_file(next_path(exe));
     let marker = dir.join(MARKER);
     if marker.exists() {
         let _ = std::fs::remove_file(&marker);
@@ -535,6 +551,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// An apply cut off while copying the new version (power loss, a killed process) must leave
+    /// the current exe whole, so its next start can report and skip the update.
+    #[test]
+    fn interrupted_swap_leaves_the_current_exe_runnable() {
+        let root = temp("swapcut");
+        let (exe, dir) = (root.join("cadence.exe"), root.join("update"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&exe, b"cadence old").unwrap();
+        std::fs::write(dir.join(STAGED), b"cadence new, complete").unwrap();
+        std::fs::write(dir.join(STAGED_VERSION), "99.0.0").unwrap();
+        // Where the copy goes now, cut off halfway, with the marker apply wrote first.
+        std::fs::write(dir.join(MARKER), b"").unwrap();
+        std::fs::write(next_path(&exe), b"cadence n").unwrap();
+        assert_eq!(on_start(&exe, &dir), Start::Continue);
+        assert_eq!(std::fs::read(&exe).unwrap(), b"cadence old");
+        assert!(!next_path(&exe).exists() && !dir.join(STAGED).exists());
+        assert!(take_error(&dir).is_some());
+        // A complete swap leaves only the new exe and the rollback copy.
+        std::fs::write(dir.join(STAGED), b"cadence new").unwrap();
+        swap(&exe, &dir.join(STAGED)).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"cadence new");
+        assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"cadence old");
+        assert!(!next_path(&exe).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn failed_swap_keeps_old_version() {
         let root = temp("swapfail");
@@ -543,6 +585,7 @@ mod tests {
         let e = swap(&exe, &root.join("missing.exe")).unwrap_err();
         assert!(e.contains("new version"), "{e}");
         assert_eq!(std::fs::read(&exe).unwrap(), b"old");
+        assert!(!next_path(&exe).exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

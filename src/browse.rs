@@ -1334,9 +1334,14 @@ fn apply_search(ui: &MainWindow, q: &str, j: &Value, me: &crate::rank::Personal,
             }.into());
             let sub = if c.kind == "artist" { kind } else { format!("{kind} · {}", c.subtitle) };
             b.set_top(Card { title: c.title.as_str().into(), subtitle: sub.into(), uri: c.uri.as_str().into(), round: c.round, ..Default::default() });
-            art_into(&c.images, &c.art_url, TOP_ART, g, |ui, img, _, fresh| {
+            let uri = c.uri.clone();
+            art_into(&c.images, &c.art_url, TOP_ART, g, move |ui, img, _, fresh| {
                 let b = ui.global::<Browse>();
                 let mut t = b.get_top();
+                // Typing on keeps the page: an earlier query's image can arrive after this one.
+                if t.uri.as_str() != uri {
+                    return;
+                }
                 t.art = img;
                 t.fresh = fresh;
                 b.set_top(t);
