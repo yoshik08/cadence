@@ -68,7 +68,13 @@ pub fn set_saving(ui: &MainWindow, playing: bool) {
         let weak = ui.as_weak();
         t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(15), move || {
             if let Some(ui) = weak.upgrade() {
-                on_position(ui.global::<Playback>().get_position_ms().max(0) as u32);
+                // The bar's position belongs to the track the UI shows: skip while a track change
+                // is on its way to the UI.
+                let shown = ui.global::<crate::Browse>().get_current_uri();
+                let same = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(u, _)| u.as_str() == shown.as_str());
+                if same {
+                    on_position(ui.global::<Playback>().get_position_ms().max(0) as u32);
+                }
             }
         });
     });
