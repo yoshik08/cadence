@@ -1,4 +1,4 @@
-# Cadence 1.5.1
+# Cadence 1.5.2
 
 ## What's new
 
@@ -13,6 +13,19 @@
 - **In-app first-time setup.** A setup screen walks you through creating your Spotify app and pasting your Client ID, with a Copy button for the redirect address. No files or settings to edit by hand.
 - **Listening stats and the Cadence profile are gone.** Both pages, the Most played shelf and the Private session switch are removed, and Cadence deletes the play history and profile it stored on your PC. Artist pages fall back to your Liked Songs when Spotify's popular tracks aren't available.
 - **Auto-updates.** Settings > Updates tells you when a new version is out and installs it with one click, now or on the next restart. Your Client ID, sign-in and settings are kept.
+
+## Fixed in 1.5.2
+
+- **Picking up where you left off.** After a restart, Play resumes the song you were actually playing, also after search results, a sorted list, local files or playback moved over from another device. Seeking before that first Play now starts from where you seeked, in the mini player too.
+- **Podcast progress.** Skipping from an episode to the next track no longer resets the episode's resume point.
+- **Sleep timer.** "End of this track" now pauses at the end every time instead of sometimes cancelling itself.
+- **Signing out.** Sign out now always sticks; a sign-in refresh finishing in the background can no longer sign you back in.
+- **Starting offline.** Opening Cadence without internet no longer asks you to approve streaming again.
+- **Playlist edits.** Changes to your playlists and library no longer come back after a restart.
+- **Remove duplicates.** A dropped connection can no longer lose a song from the playlist; if one can't be put back, Cadence tells you which.
+- **Safer updates.** From this version on, an update cut off halfway can no longer leave Cadence unable to start.
+- **Search and lists.** "Load more" no longer adds the same results twice, and the Top result picture always matches the result while you type.
+- **Bluetooth.** Reconnecting your headphones no longer pauses music you had already started again.
 
 ## Updating from 1.4
 

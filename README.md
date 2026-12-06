@@ -33,7 +33,7 @@ It plays your Spotify library at 320 kbps with gapless playback and loudness nor
   <tr><td><b>Needs</b></td><td>Spotify Premium, and a free Spotify developer app of your own (the setup card walks you through it in about 2 minutes)</td></tr>
   <tr><td><b>Download</b></td><td>One <code>cadence.exe</code>, about 22 MB. No installer, no dependencies</td></tr>
   <tr><td><b>Updates</b></td><td>From Settings > Updates, only when you click</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/cadence/releases/latest">1.5.1</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/cadence/releases/latest">1.5.2</a></td></tr>
 </table>
 
 ## Why Cadence
