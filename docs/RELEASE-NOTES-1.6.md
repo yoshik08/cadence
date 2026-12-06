@@ -1,4 +1,4 @@
-# Cadence 1.5.2
+# Cadence 1.6
 
 ## What's new
 
@@ -14,7 +14,7 @@
 - **Listening stats and the Cadence profile are gone.** Both pages, the Most played shelf and the Private session switch are removed, and Cadence deletes the play history and profile it stored on your PC. Artist pages fall back to your Liked Songs when Spotify's popular tracks aren't available.
 - **Auto-updates.** Settings > Updates tells you when a new version is out and installs it with one click, now or on the next restart. Your Client ID, sign-in and settings are kept.
 
-## Fixed in 1.5.2
+## Fixed in 1.6
 
 - **Picking up where you left off.** After a restart, Play resumes the song you were actually playing, also after search results, a sorted list, local files or playback moved over from another device. Seeking before that first Play now starts from where you seeked, in the mini player too.
 - **Podcast progress.** Skipping from an episode to the next track no longer resets the episode's resume point.
@@ -27,6 +27,6 @@
 - **Search and lists.** "Load more" no longer adds the same results twice, and the Top result picture always matches the result while you type.
 - **Bluetooth.** Reconnecting your headphones no longer pauses music you had already started again.
 
-## Updating from 1.4
+## Updating from 1.5 or earlier
 
 Replace `cadence.exe` (or use Settings > Updates from 1.5 on). You stay signed in and nothing needs approving again.
