@@ -380,7 +380,8 @@ fn describe(ev: &Event) -> String {
 
 /// Lyrics for a track: the disk cache first (a miss is remembered for a day), else the pipeline.
 async fn lyrics_for(uri: &str, title: &str, artist: &str, album: &str, duration_ms: u32) -> Option<player::Lyrics> {
-    let name = format!("{}.json", cache::key(&format!("{uri}|{title}|{artist}")));
+    // "w2": lyrics cached before word-by-word sources were tried for every song are fetched again.
+    let name = format!("{}.json", cache::key(&format!("w2|{uri}|{title}|{artist}")));
     let cached = {
         let n = name.clone();
         tokio::task::spawn_blocking(move || {

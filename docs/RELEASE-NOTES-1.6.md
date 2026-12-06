@@ -1,3 +1,14 @@
+# Cadence 1.6.1
+
+## New in 1.6.1
+
+- **Word-by-word lyrics on far more songs.** Cadence now looks for word timings on every song (NetEase, and KuGou through lrcmux) before using Spotify's line-synced lyrics, so the lyrics page lights up word by word much more often. Lyrics saved from earlier versions are fetched again once.
+- **New Now Playing side panel.** Bigger cover art, a bold title with a like button, and lyrics in a card tinted with the album's colour, with the current line in white.
+- **No lyrics, centred player.** When a song has no lyrics, the cover, controls and progress move to the middle of the lyrics page.
+- **Tidier sidebar header.** The Cadence logo and name sit on the left, back / forward on the right.
+- **Smooth play button.** The play / pause disc is no longer jagged with Hardware acceleration off.
+- **Timing buttons removed.** The -0.1s / +0.1s lyrics offset buttons are gone. Offsets you saved before still apply.
+
 # Cadence 1.6
 
 ## What's new

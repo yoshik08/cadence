@@ -1111,6 +1111,7 @@ pub fn on_track(duration_ms: u32) {
             pb.set_lyr_active(-1);
             pb.set_lyr_synced(false);
             pb.set_lyr_hint("finding lyrics…".into());
+            pb.set_lyr_none(false);
             pb.set_lyr_plain(ModelRc::default());
             pb.set_karaoke_available(false);
             pb.set_karaoke(false);
@@ -1132,6 +1133,7 @@ pub fn set_lyrics(lyrics: Option<Lyrics>) {
             Some(l) if !l.synced => "unsynced lyrics".into(),
             Some(_) => "".into(),
         });
+        pb.set_lyr_none(lyrics.is_none());
         pb.set_lyr_synced(lyrics.as_ref().is_some_and(|l| l.synced));
         let plain: Vec<slint::SharedString> = lyrics.as_ref().map_or(Vec::new(), |l| l.lines.iter().map(|x| x.text.as_str().into()).collect());
         pb.set_lyr_plain(ModelRc::new(VecModel::from(plain)));

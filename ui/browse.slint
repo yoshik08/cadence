@@ -244,24 +244,8 @@ export component Sidebar inherits Rectangle {
         HorizontalLayout {
             height: root.header-height;
             padding-left: Tokens.space-xs;
+            padding-right: Tokens.space-xs;
             spacing: Tokens.space-xs;
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                round: true;
-                size: Tokens.control-sm;
-                icon: Icons.back;
-                enabled: Browse.can-back;
-                clicked => { Browse.back(); }
-            }
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                round: true;
-                size: Tokens.control-sm;
-                icon: Icons.forward;
-                enabled: Browse.can-forward;
-                clicked => { Browse.forward(); }
-            }
-            Rectangle { horizontal-stretch: 1; }
             Image {
                 y: (parent.height - self.height) / 2;
                 width: Tokens.icon-lg;
@@ -278,6 +262,23 @@ export component Sidebar inherits Rectangle {
                 font-weight: Tokens.weight-bold;
                 letter-spacing: Tokens.tracking-heading;
                 vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                round: true;
+                size: Tokens.control-sm;
+                icon: Icons.back;
+                enabled: Browse.can-back;
+                clicked => { Browse.back(); }
+            }
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                round: true;
+                size: Tokens.control-sm;
+                icon: Icons.forward;
+                enabled: Browse.can-forward;
+                clicked => { Browse.forward(); }
             }
         }
         Rectangle { height: Tokens.space-xs; }

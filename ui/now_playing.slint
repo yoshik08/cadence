@@ -127,6 +127,8 @@ export global Playback {
     in property <length> lyr-total-h;
     in property <int> lyr-active: -1;
     in property <string> lyr-hint;
+    // True once the search finished with nothing: the lyrics page centres the player.
+    in property <bool> lyr-none;
     // The lyrics clock: position-ms, refreshed when the next letter or line is due.
     in property <int> lyric-ms;
     // Karaoke exists only in builds with the `karaoke` feature (`karaoke-allowed`).
@@ -259,11 +261,19 @@ export component PlayButton inherits Rectangle {
     callback clicked;
     width: root.diameter;
     height: root.diameter;
-    border-radius: Tokens.radius-full;
     opacity: root.enabled ? 1 : Tokens.disabled-opacity;
-    background: (touch.pressed && root.enabled) ? Tokens.bg-inverse-pressed : (touch.has-hover && root.enabled) ? Tokens.bg-inverse-hover : Tokens.bg-inverse;
-    animate background { duration: Tokens.duration-fast; easing: Tokens.ease-out; }
 
+    // The disc is a path, not a rounded Rectangle: the software renderer (Hardware acceleration
+    // off) draws a rounded Rectangle's edge without anti-aliasing, but paths smoothly.
+    Path {
+        width: root.diameter;
+        height: root.diameter;
+        viewbox-width: 2;
+        viewbox-height: 2;
+        commands: "M 1 0 A 1 1 0 0 1 1 2 A 1 1 0 0 1 1 0 Z";
+        fill: (touch.pressed && root.enabled) ? Tokens.bg-inverse-pressed : (touch.has-hover && root.enabled) ? Tokens.bg-inverse-hover : Tokens.bg-inverse;
+        animate fill { duration: Tokens.duration-fast; easing: Tokens.ease-out; }
+    }
     Glyph {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;

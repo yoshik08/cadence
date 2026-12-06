@@ -33,7 +33,7 @@ It plays your Spotify library at 320 kbps with gapless playback and loudness nor
   <tr><td><b>Needs</b></td><td>Spotify Premium, and a free Spotify developer app of your own (the setup card walks you through it in about 2 minutes)</td></tr>
   <tr><td><b>Download</b></td><td>One <code>cadence.exe</code>, about 22 MB. No installer, no dependencies</td></tr>
   <tr><td><b>Updates</b></td><td>From Settings > Updates, only when you click</td></tr>
-  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/cadence/releases/latest">1.6.0</a></td></tr>
+  <tr><td><b>Latest</b></td><td><a href="https://github.com/yoshik08/cadence/releases/latest">1.6.1</a></td></tr>
 </table>
 
 ## Why Cadence
@@ -72,8 +72,9 @@ It plays your Spotify library at 320 kbps with gapless playback and loudness nor
 
 ### Lyrics
 
-- A lyrics page in the yoshik.xyz design with word-synced lines, plus a Now Playing side panel with synced lyrics
-- Per-song lyrics timing offset in 0.1 s steps, saved per track
+- A lyrics page in the yoshik.xyz design. Songs with word timings (NetEase, or KuGou through lrcmux) light up word by word; the rest fall back to Spotify's synced lines, then LRCLIB and others
+- A Now Playing side panel with big cover art, a like button and a lyrics card tinted with the album's colour
+- With no lyrics found, the lyrics page centres the player instead
 
 ### Windows
 
@@ -135,7 +136,7 @@ No. Cadence is Windows only: it uses the Windows media flyout, tray, schannel TL
 
 - Your library index, search history, local files and podcast progress live in a local SQLite database next to your settings.
 - Caches (`audio`, `art`, `lyrics`, `api`) are each size-capped and pruned oldest-first at startup. **Settings > Storage** shows and clears them.
-- Besides Spotify, Cadence talks only to lyrics providers (LRCLIB, lrcmux and NetEase) and to GitHub for the update check. It has no analytics or telemetry.
+- Besides Spotify, Cadence talks only to lyrics providers (LRCLIB, lrcmux, which includes KuGou, and NetEase) and to GitHub for the update check. It has no analytics or telemetry.
 - Cadence checks for updates once per launch and downloads nothing until you click.
 
 ## Memory

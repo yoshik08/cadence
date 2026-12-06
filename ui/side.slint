@@ -9,8 +9,13 @@ export component NowPlayingPanel inherits Rectangle {
     background: Tokens.bg-base;
     clip: true;
     Rectangle { x: 0; width: Tokens.hairline; background: Tokens.border; }
-    property <length> line-h: 34px;
-    property <length> offset-label: 56px;
+    // Each lyric line gets room for two wrapped lines.
+    property <length> line-h: 64px;
+    property <length> line-size: 19px;
+    // The lyrics card takes the album colour, darkened; lines that are not active use a soft tint of it.
+    property <color> card: Playback.accent.mix(Tokens.bg-base, 0.62);
+    property <color> dim: Playback.accent.mix(Tokens.text-primary, 0.3).mix(root.card, 0.35);
+    animate card { duration: Tokens.duration-slow; easing: Tokens.ease-out; }
     VerticalLayout {
         padding: Tokens.space-lg;
         spacing: Tokens.space-md;
@@ -27,50 +32,68 @@ export component NowPlayingPanel inherits Rectangle {
             radius: Tokens.radius-lg;
             backdrop: Tokens.bg-base;
         }
-        if Playback.title != "" : VerticalLayout {
-            spacing: Tokens.space-2xs;
-            Label { text: Playback.title; font-size: Tokens.size-heading; font-weight: Tokens.weight-semibold; }
-            Rectangle {
-                height: artist-t.preferred-height;
-                artist-t := Caption {
-                    text: Playback.artist;
-                    font-size: Tokens.size-body;
-                    color: aa.has-hover ? Tokens.text-primary : Tokens.text-secondary;
-                    animate color { duration: Tokens.duration-fast; easing: Tokens.ease-out; }
-                }
-                aa := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Playback.open-artist(); } }
-            }
-        }
         if Playback.title != "" : HorizontalLayout {
-            spacing: Tokens.space-xs;
-            Label { text: "Lyrics"; font-weight: Tokens.weight-semibold; vertical-alignment: center; horizontal-stretch: 1; }
-            if Playback.lyr-plain.length > 0 && Playback.lyr-synced : HorizontalLayout {
+            spacing: Tokens.space-sm;
+            VerticalLayout {
                 spacing: Tokens.space-2xs;
-                Button { size: Tokens.control-sm; text: "−0.1s"; clicked => { Playback.lyrics-offset(-100); } }
-                Caption { width: root.offset-label; text: Playback.lyr-offset == 0 ? "" : (Playback.lyr-offset > 0 ? "+" : "") + Playback.lyr-offset / 1000 + "s"; horizontal-alignment: center; vertical-alignment: center; }
-                Button { size: Tokens.control-sm; text: "+0.1s"; clicked => { Playback.lyrics-offset(100); } }
+                horizontal-stretch: 1;
+                Label { text: Playback.title; font-size: Tokens.size-heading; font-weight: Tokens.weight-bold; }
+                Rectangle {
+                    height: artist-t.preferred-height;
+                    artist-t := Caption {
+                        text: Playback.artist;
+                        font-size: Tokens.size-body;
+                        color: aa.has-hover ? Tokens.text-primary : Tokens.text-secondary;
+                        animate color { duration: Tokens.duration-fast; easing: Tokens.ease-out; }
+                    }
+                    aa := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Playback.open-artist(); } }
+                }
+            }
+            if Playback.like-known : IconButton {
+                y: (parent.height - self.height) / 2;
+                horizontal-stretch: 0;
+                icon: Icons.heart;
+                solid: Playback.liked;
+                active: Playback.liked;
+                active-color: Playback.accent;
+                clicked => { Playback.toggle-like(); }
             }
         }
-        if Playback.title != "" && Playback.lyr-plain.length == 0 : Caption { text: Playback.lyr-hint != "" ? Playback.lyr-hint : "No lyrics for this track."; wrap: word-wrap; }
-        if Playback.lyr-plain.length > 0 : flick := Flickable {
+        if Playback.title != "" : Rectangle {
             vertical-stretch: 1;
-            content-height: Playback.lyr-plain.length * root.line-h + self.height;
-            // Keep the active line about a third of the way down.
-            content-y: Playback.lyr-synced && Playback.lyr-active >= 0 ? Math.min(0px, -(Playback.lyr-active * root.line-h) + self.height / 3) : 0px;
-            animate content-y { duration: Tokens.duration-slow; easing: Tokens.ease-in-out; }
-            for l[i] in Playback.lyr-plain : Rectangle {
-                y: i * root.line-h;
-                height: root.line-h;
-                Label {
-                    width: parent.width;
-                    height: parent.height;
-                    vertical-alignment: center;
-                    text: l;
-                    font-weight: Tokens.weight-semibold;
-                    color: !Playback.lyr-synced ? Tokens.text-primary : (i == Playback.lyr-active ? Tokens.text-primary : (i < Playback.lyr-active ? Tokens.text-tertiary : Tokens.text-secondary));
-                    animate color { duration: Tokens.duration-fast; easing: Tokens.ease-out; }
+            background: root.card;
+            border-radius: Tokens.radius-lg;
+            clip: true;
+            VerticalLayout {
+                padding: Tokens.space-lg;
+                spacing: Tokens.space-md;
+                Label { text: "Lyrics"; font-weight: Tokens.weight-bold; }
+                if Playback.lyr-plain.length == 0 : Label { text: Playback.lyr-hint != "" ? Playback.lyr-hint : "No lyrics for this track."; color: root.dim; wrap: word-wrap; overflow: clip; }
+                if Playback.lyr-plain.length > 0 : flick := Flickable {
+                    vertical-stretch: 1;
+                    content-height: Playback.lyr-plain.length * root.line-h + self.height;
+                    // Keep the active line about a third of the way down.
+                    content-y: Playback.lyr-synced && Playback.lyr-active >= 0 ? Math.min(0px, -(Playback.lyr-active * root.line-h) + self.height / 3) : 0px;
+                    animate content-y { duration: Tokens.duration-slow; easing: Tokens.ease-in-out; }
+                    for l[i] in Playback.lyr-plain : Rectangle {
+                        y: i * root.line-h;
+                        height: root.line-h;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            overflow: elide;
+                            text: l;
+                            font-family: Tokens.font-family;
+                            font-size: root.line-size;
+                            font-weight: Tokens.weight-bold;
+                            color: !Playback.lyr-synced || i == Playback.lyr-active ? Tokens.text-bright : root.dim;
+                            animate color { duration: Tokens.duration-fast; easing: Tokens.ease-out; }
+                        }
+                        TouchArea { clicked => { Playback.seek-line(i); } }
+                    }
                 }
-                TouchArea { clicked => { Playback.seek-line(i); } }
             }
         }
     }

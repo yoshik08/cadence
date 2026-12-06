@@ -425,34 +425,12 @@ component KaraokeSettings inherits Rectangle {
     }
 }
 
-// A small glass button for the per-song timing offset.
-component OffsetButton inherits Rectangle {
-    in property <string> label;
-    callback clicked;
-    property <length> button-width: 52px;
-    property <length> button-height: 28px;
-    width: root.button-width;
-    height: root.button-height;
-    border-radius: Tokens.radius-full;
-    background: ta.pressed ? Tokens.bg-pressed : ta.has-hover ? Tokens.bg-glass-hover : Tokens.bg-glass;
-    animate background { duration: Tokens.duration-fast; easing: Tokens.ease-out; }
-    Text {
-        text: root.label;
-        color: Tokens.text-primary;
-        font-size: Tokens.size-caption;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 export component LyricsOverlay inherits Rectangle {
     property <bool> karaoke: Playback.karaoke;
     property <length> pad: LyrGeo.pad-x(root.width);
     property <length> side: LyrGeo.side-w(root.width);
+    // With no lyrics the player block sits in the middle instead of the left.
+    property <length> side-x: Playback.lyr-none ? (root.width - root.side) / 2 : root.pad;
     property <length> col-x: root.pad + root.side + root.pad;
     // .lyrics-side block: art, gap, title, gap, artist, gap, progress bar, then times and transport.
     property <length> title-gap: 18px;
@@ -475,8 +453,6 @@ export component LyricsOverlay inherits Rectangle {
     // Lyrics column inset from the window top and bottom.
     property <length> column-inset: Tokens.space-xl;
     // Timing offset row.
-    property <length> offset-h: 28px;
-    property <length> offset-label: 72px;
     // Karaoke: small art + title bottom left, thin progress bar along the bottom.
     property <length> meta-art: 44px;
     property <float> meta-share: 0.34;
@@ -525,7 +501,8 @@ export component LyricsOverlay inherits Rectangle {
 
         // .lyrics-side
         Rectangle {
-            x: root.pad;
+            x: root.side-x;
+            animate x { duration: Tokens.duration-slow; easing: Tokens.ease-in-out; }
             y: root.side-top;
             width: root.side;
             height: root.side-h;
@@ -596,7 +573,8 @@ export component LyricsOverlay inherits Rectangle {
 
         // Times and transport under the progress bar.
         Rectangle {
-            x: root.pad;
+            x: root.side-x;
+            animate x { duration: Tokens.duration-slow; easing: Tokens.ease-in-out; }
             y: root.side-top + root.prog-y + root.prog-h + root.times-gap;
             width: root.side;
             height: root.times-h;
@@ -614,31 +592,12 @@ export component LyricsOverlay inherits Rectangle {
             }
         }
         Transport {
-            x: root.pad;
+            x: root.side-x;
+            animate x { duration: Tokens.duration-slow; easing: Tokens.ease-in-out; }
             y: root.side-top + root.side-h - LyrChrome.disc;
             width: root.side;
             height: LyrChrome.disc;
         }
-        // Per-song lyrics timing offset.
-        if Playback.lyr-synced && !Playback.karaoke : HorizontalLayout {
-            x: root.pad;
-            y: root.side-top + root.side-h + Tokens.space-sm;
-            width: root.side;
-            height: root.offset-h;
-            alignment: center;
-            spacing: Tokens.space-sm;
-            OffsetButton { label: "−0.1s"; clicked => { Playback.lyrics-offset(-100); } }
-            Text {
-                width: root.offset-label;
-                text: Playback.lyr-offset == 0 ? "" : (Playback.lyr-offset > 0 ? "+" : "") + Playback.lyr-offset / 1000 + "s";
-                color: Tokens.text-tertiary;
-                font-size: Tokens.size-caption;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-            OffsetButton { label: "+0.1s"; clicked => { Playback.lyrics-offset(100); } }
-        }
-
         // .lyrics-lines
         LyricsColumn {
             x: root.col-x;

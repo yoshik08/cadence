@@ -579,10 +579,20 @@ pub async fn lyrics_pipeline(
     album: &str,
     duration_ms: u32,
 ) -> Option<Lyrics> {
-    if spotify.as_ref().is_some_and(|l| l.synced && !l.lines.is_empty()) {
+    let spotify_synced = spotify.as_ref().is_some_and(|l| l.synced && !l.lines.is_empty());
+    let cleaned = clean_title(title);
+    // Word-by-word lyrics beat everything, Spotify's own line-synced lyrics included.
+    if spotify_synced {
+        if let Some(l) = fetch_word(&cleaned, artist, duration_ms).await {
+            return Some(l);
+        }
+        if cleaned != title {
+            if let Some(l) = fetch_word(title, artist, duration_ms).await {
+                return Some(l);
+            }
+        }
         return spotify;
     }
-    let cleaned = clean_title(title);
     // 2. Word race, then 3. line race — cleaned title first, raw title as retry.
     let mut query = cleaned.as_str();
     loop {
@@ -632,12 +642,12 @@ fn http() -> LyricsHttp {
     LyricsHttp
 }
 
-/// Word race: LRCMUX word-level + NetEase YRC in parallel; first with per-word timings wins.
-/// No calibration: provider timings are used exactly as returned.
+/// Word race: NetEase YRC + LRCMUX word-level (KuGou KRC) in parallel; NetEase wins when both
+/// have per-word timings (its YRC is the more exact). No calibration: timings are used as returned.
 async fn fetch_word(title: &str, artist: &str, duration_ms: u32) -> Option<Lyrics> {
     let (a, b) = tokio::join!(
-        lrcmux(title, artist, duration_ms, true),
-        netease(title, artist, duration_ms)
+        netease(title, artist, duration_ms),
+        lrcmux(title, artist, duration_ms, true)
     );
     if let Some(l) = a.filter(|l| l.word_sync) {
         return Some(l);
@@ -824,7 +834,9 @@ async fn lrcmux(title: &str, artist: &str, duration_ms: u32, word: bool) -> Opti
             ("title", title),
             ("duration", secs_s.as_str()),
             ("level", if word { "word" } else { "line" }),
-            ("sources", "!kugou"),
+            // Word level: only KuGou has word timings for most songs (LRCMUX otherwise prefers
+            // YouTube Music's line timings). Line level: KuGou's line text is the weakest.
+            ("sources", if word { "kugou" } else { "!kugou" }),
         ])
         .timeout(Duration::from_secs(4))
         .send()
