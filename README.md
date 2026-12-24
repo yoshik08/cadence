@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon-128.png" width="96" height="96" alt="Cadence icon">
+  <a href="https://github.com/yoshik08/cadence/releases/latest"><img src="docs/readme/hero.svg" width="100%" alt="Cadence, a Spotify client in pure Rust. Its lyrics page lights up word by word: No Electron underneath, no browser in disguise. One file, twenty-two megabytes, and nothing to install"></a>
 </p>
 
 <h1 align="center">Cadence</h1>
@@ -27,6 +27,10 @@
 
 It plays your Spotify library at 320 kbps with gapless playback and loudness normalisation, acts as a Spotify Connect device, and uses about **55–70 MB of RAM while playing** (as little as 25 MB in a small window), several times less than the official Spotify desktop app.
 
+<p align="center">
+  <img src="docs/readme/not.svg" width="100%" alt="Crossed out one after another: Electron, Chromium, a webview, an installer, ads, telemetry. What stays: just Rust, and your music">
+</p>
+
 <table>
   <tr><td><b>Platform</b></td><td>Windows 10 and 11</td></tr>
   <tr><td><b>Price</b></td><td>Free and MIT-licensed. No ads, no telemetry</td></tr>
@@ -48,7 +52,30 @@ It plays your Spotify library at 320 kbps with gapless playback and loudness nor
 | Spotify Connect device | Yes | Yes |
 | Lyrics | Yes (synced) | Yes |
 
+<p align="center">
+  <img src="docs/readme/weight.svg" width="100%" alt="Memory while playing: Cadence 55 to 70 MB, the official app about 300 to 500 MB. Download: Cadence 22 MB, the official app more than 100 MB">
+</p>
+
+How Cadence's numbers were measured is under [Memory](#memory).
+
 ## Features
+
+### Lyrics that keep up
+
+<p align="center">
+  <img src="docs/screenshots/lyrics.webp" width="100%" alt="Cadence's lyrics page: the cover on the left with the player under it, the lyrics on the right, the current line lit up to the letter that is being sung">
+</p>
+
+- A lyrics page in the yoshik.xyz design. Songs with word timings (NetEase, or KuGou through lrcmux) light up word by word; the rest fall back to Spotify's synced lines, then LRCLIB and others
+- A Now Playing side panel with big cover art, a like button and a lyrics card tinted with the album's colour
+- With no lyrics found, the lyrics page centres the player instead
+- **Karaoke:** press **K** on the lyrics page, and a song with word timings turns into a stage
+
+<p align="center">
+  <img src="docs/readme/karaoke.svg" width="100%" alt="Karaoke mode: big words, one at a time">
+</p>
+
+<sub>The lyrics page is a real screenshot, the moving pictures are drawn in Cadence's own type and colours. The song and its cover are made up.</sub>
 
 ### Playback
 
@@ -70,13 +97,7 @@ It plays your Spotify library at 320 kbps with gapless playback and loudness nor
 - Search across songs, artists, albums, playlists, podcasts and episodes with a top result, Show all and search history. Paste a Spotify link anywhere (Ctrl+V) to open it
 - Right-click menus everywhere, and back / forward with Alt+arrows or the mouse side buttons
 
-### Lyrics
-
-- A lyrics page in the yoshik.xyz design. Songs with word timings (NetEase, or KuGou through lrcmux) light up word by word; the rest fall back to Spotify's synced lines, then LRCLIB and others
-- A Now Playing side panel with big cover art, a like button and a lyrics card tinted with the album's colour
-- With no lyrics found, the lyrics page centres the player instead
-
-### Windows
+### At home in Windows
 
 - Media keys, the Windows media flyout (shows Cadence with its icon) and taskbar thumbnail buttons
 - Tray icon with playback controls and an audio output switcher, close to tray, start with Windows
@@ -108,23 +129,47 @@ Updating from 1.4 asks for nothing. Updating from 1.3 or older asks for the libr
 
 ## FAQ
 
-**Do I need Spotify Premium?**
+<details>
+<summary><b>Do I need Spotify Premium?</b></summary>
+
 Yes. librespot only streams for Premium accounts, and creating the Spotify developer app also needs Premium.
 
-**Why do I need my own Spotify developer app?**
+</details>
+
+<details>
+<summary><b>Why do I need my own Spotify developer app?</b></summary>
+
 Cadence talks to the Spotify Web API with your own Client ID (PKCE, no secret), so your library access belongs to you. New Spotify apps start in Development Mode, which limits them to a short list of users. See [Limits](#limits).
 
-**Why does it open my browser twice?**
+</details>
+
+<details>
+<summary><b>Why does it open my browser twice?</b></summary>
+
 Spotify treats your library (the Web API) and streaming (librespot) as separate grants. Each is a one-time approval.
 
-**Is it really that light?**
+</details>
+
+<details>
+<summary><b>Is it really that light?</b></summary>
+
 It renders on the GPU with Slint, and most of its memory is the OpenGL driver. The figures and how they were measured are under [Memory](#memory).
 
-**Can I get banned?**
+</details>
+
+<details>
+<summary><b>Can I get banned?</b></summary>
+
 librespot is an unofficial client library, and using it is against Spotify's Terms of Service. Use Cadence at your own risk.
 
-**Does it work on Mac or Linux?**
+</details>
+
+<details>
+<summary><b>Does it work on Mac or Linux?</b></summary>
+
 No. Cadence is Windows only: it uses the Windows media flyout, tray, schannel TLS and other native APIs.
+
+</details>
 
 ## Limits
 
